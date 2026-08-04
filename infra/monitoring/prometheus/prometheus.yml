@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: jobintel-services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - api-gateway:8000
+          - auth:8000
+          - users:8000
+          - scheduler:8000
+          - company-discovery:8000
+          - career-monitor:8000
+          - job-collection:8000
+          - ats-detection:8000
+          - job-parsing:8000
+          - ai-processing:8000
+          - matching:8000
+          - notifications:8000
+          - analytics:8000
+          - logs:8000

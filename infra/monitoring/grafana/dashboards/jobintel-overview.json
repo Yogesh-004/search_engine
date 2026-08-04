@@ -1,0 +1,102 @@
+{
+  "uid": "jobintel-overview",
+  "title": "Job Intelligence Platform - Overview",
+  "tags": ["jobintel"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Services up",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "count(up{job=\"jobintel-services\"} == 1)",
+          "legendFormat": "up"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Services down",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "expr": "count(up{job=\"jobintel-services\"} == 0)",
+          "legendFormat": "down"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Requests per service",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "expr": "sum(rate(http_requests_total{job=\"jobintel-services\"}[5m])) by (job)",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Jobs collected / new / duplicates",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        { "expr": "sum(rate(jobintel_jobs_collected_total[5m]))", "legendFormat": "collected" },
+        { "expr": "sum(rate(jobintel_jobs_new_total[5m]))", "legendFormat": "new" },
+        { "expr": "sum(rate(jobintel_jobs_duplicates_total[5m]))", "legendFormat": "duplicates" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Scrape runs status",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        { "expr": "sum(rate(jobintel_scrape_runs_total[5m])) by (status)", "legendFormat": "{{status}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Scrape duration",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(jobintel_scrape_duration_seconds_bucket[5m])) by (le, source))", "legendFormat": "p95 {{source}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "AI processing failures",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 20 },
+      "targets": [
+        { "expr": "sum(increase(jobintel_processing_failed_total[1h]))", "legendFormat": "failed" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Notifications prepared",
+      "datasource": { "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 20 },
+      "targets": [
+        { "expr": "sum(jobintel_notifications_prepared_total)", "legendFormat": "prepared" }
+      ]
+    }
+  ]
+}

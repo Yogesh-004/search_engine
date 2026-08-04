@@ -1,0 +1,34 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# node
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+
+# env
+.env
+.env.local
+*.pem
+
+# docker / infra
+pgdata/
+minio-data/
+esdata/
+grafana-data/
+loki-data/
+
+# ide
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

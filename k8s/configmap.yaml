@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jobintel-config
+  namespace: jobintel
+data:
+  ENVIRONMENT: "production"
+  DEBUG: "false"
+  AUTO_CREATE_TABLES: "true"
+  LOG_LEVEL: "INFO"
+  SERVICE_PORTS: "auth:8000,users:8000,scheduler:8000,company-discovery:8000,career-monitor:8000,job-collection:8000,ats-detection:8000,job-parsing:8000,ai-processing:8000,matching:8000,notifications:8000,analytics:8000,logs:8000"
+
+  DATABASE_URL: "postgresql+asyncpg://jobintel:jobintel@postgres:5432/jobintel"
+  REDIS_URL: "redis://redis:6379/0"
+  RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672//"
+
+  ELASTICSEARCH_URL: "http://opensearch:9200"
+  QDRANT_URL: "http://qdrant:6333"
+  QDRANT_COLLECTION: "jobs"
+  MINIO_ENDPOINT: "minio:9000"
+  MINIO_BUCKET: "jobintel"
+
+  LLM_PROVIDER: "openai"
+  EMBEDDING_PROVIDER: "api"
+  OPENAI_MODEL: "gpt-4o-mini"
+  OPENAI_EMBEDDING_MODEL: "text-embedding-3-small"
+  EMBEDDING_MODEL: "all-MiniLM-L6-v2"
+  LLAMA_BASE_URL: "http://ollama:11434/v1"
+  LLAMA_MODEL: "llama3.1"
+
+  JWT_ALGORITHM: "HS256"
+  ACCESS_TOKEN_TTL: "900"
+  REFRESH_TOKEN_TTL: "604800"
+  AUTH_ENABLED: "true"
+  CORS_ORIGINS: "*"

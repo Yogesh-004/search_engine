@@ -1,0 +1,399 @@
+﻿name: jobintel
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  DEBUG: ${DEBUG:-false}
+  VERSION: 1.0.0
+  AUTO_CREATE_TABLES: ${AUTO_CREATE_TABLES:-true}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobintel}:${POSTGRES_PASSWORD:-jobintel}@postgres:5432/${POSTGRES_DB:-jobintel}
+  REDIS_URL: redis://redis:6379/0
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672//
+  ELASTICSEARCH_URL: http://opensearch:9200
+  QDRANT_URL: http://qdrant:6333
+  QDRANT_COLLECTION: ${QDRANT_COLLECTION:-jobs}
+  MINIO_ENDPOINT: minio:9000
+  MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+  MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+  MINIO_BUCKET: ${MINIO_BUCKET:-jobintel}
+  LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+  OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-all-MiniLM-L6-v2}
+  LLAMA_BASE_URL: ${LLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+  LLAMA_MODEL: ${LLAMA_MODEL:-llama3.1}
+  JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please}
+  JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+  ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-900}
+  REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-604800}
+  AUTH_ENABLED: ${AUTH_ENABLED:-true}
+  CORS_ORIGINS: ${CORS_ORIGINS:-*}
+  LOKI_URL: http://loki:3100
+  UPSTREAMS: auth:8000,users:8000,scheduler:8000,company-discovery:8000,career-monitor:8000,job-collection:8000,ats-detection:8000,job-parsing:8000,ai-processing:8000,matching:8000,notifications:8000,analytics:8000,logs:8000
+  ZOHO_CLIENT_ID: ${ZOHO_CLIENT_ID:-}
+  ZOHO_CLIENT_SECRET: ${ZOHO_CLIENT_SECRET:-}
+  ZOHO_REFRESH_TOKEN: ${ZOHO_REFRESH_TOKEN:-}
+  ZOHO_ORGANIZATION_ID: ${ZOHO_ORGANIZATION_ID:-}
+  CRUNCHBASE_API_KEY: ${CRUNCHBASE_API_KEY:-}
+  PRODUCTHUNT_TOKEN: ${PRODUCTHUNT_TOKEN:-}
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+x-backend-health: &backend-health
+  test: ["CMD", "python", "-c", "import urllib.request;assert urllib.request.urlopen('http://localhost:8000/health').status==200"]
+  interval: 30s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+x-backend-build: &backend-build
+  context: .
+  dockerfile: docker/Dockerfile.service
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-jobintel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jobintel}
+      POSTGRES_DB: ${POSTGRES_DB:-jobintel}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jobintel} -d ${POSTGRES_DB:-jobintel}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  opensearch:
+    image: opensearchproject/opensearch:2.14.0
+    environment:
+      discovery.type: single-node
+      plugins.security.disabled: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      bootstrap.memory_lock: "false"
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+
+  qdrant:
+    image: qdrant/qdrant:v1.9.7
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrantdata:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:6333/readyz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+
+  minio:
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  loki:
+    image: grafana/loki:3.1.1
+    command: -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./infra/monitoring/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - lokidata:/loki
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3100/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    depends_on:
+      - api-gateway
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
+  api-gateway:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: api-gateway
+    ports:
+      - "8000:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  auth:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: auth
+    ports:
+      - "8001:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  users:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: users
+    ports:
+      - "8002:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  scheduler:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: scheduler
+    ports:
+      - "8003:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  company-discovery:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: company-discovery
+    ports:
+      - "8004:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  career-monitor:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: career-monitor
+    ports:
+      - "8005:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  job-collection:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: job-collection
+    ports:
+      - "8006:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  ats-detection:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: ats-detection
+    ports:
+      - "8007:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  job-parsing:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: job-parsing
+    ports:
+      - "8008:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  ai-processing:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: ai-processing
+    ports:
+      - "8009:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+
+  matching:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: matching
+    ports:
+      - "8010:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  notifications:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: notifications
+    ports:
+      - "8011:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  analytics:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: analytics
+    ports:
+      - "8012:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  logs:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: logs
+    ports:
+      - "8013:8000"
+    healthcheck: *backend-health
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  worker:
+    build: *backend-build
+    image: jobintel/services:${VERSION:-1.0.0}
+    command: celery -A shared.celery_app.app worker -B -Q pipeline -l info --concurrency=4
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: worker
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3001:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - api-gateway
+
+volumes:
+  pgdata:
+  esdata:
+  qdrantdata:
+  miniodata:
+  lokidata:
+  promdata:
+  grafanadata:

@@ -1,0 +1,29 @@
+[project]
+name = "jobintel-root"
+version = "1.0.0"
+description = "Global AI Job Intelligence Platform"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["shared", "services", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ASYNC"]
+ignore = ["UP017"]
+
+[tool.ruff.lint.per-file-ignores]
+"services/*/main.py" = ["B008"]
+"shared/shared/core/security.py" = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "services"]
+asyncio_mode = "auto"
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = false

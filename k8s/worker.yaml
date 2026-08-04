@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: jobintel
+  labels:
+    app: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/yourorg/jobintel:latest
+          imagePullPolicy: IfNotPresent
+          command: ["celery", "-A", "shared.celery_app.app", "worker", "-B", "-Q", "pipeline", "-c", "2"]
+          workingDir: /app
+          envFrom:
+            - configMapRef:
+                name: jobintel-config
+            - secretRef:
+                name: jobintel-secrets
+          env:
+            - name: SERVICE_NAME
+              value: "worker"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 256Mi
