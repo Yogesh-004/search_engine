@@ -96,15 +96,15 @@ jobs:
           push: true
           load: true
           tags: |
-            ghcr.io/${{ github.repository }}/services:${{ github.sha }}
-            ghcr.io/${{ github.repository }}/services:latest
+            ghcr.io/${{ lower(github.repository) }}/services:${{ github.sha }}
+            ghcr.io/${{ lower(github.repository) }}/services:latest
 
       - name: Push image to Docker Hub (when credentials configured)
         if: env.DOCKERHUB_USERNAME != ''
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         run: |
-          docker tag ghcr.io/${{ github.repository }}/services:latest \
+          docker tag ghcr.io/${{ lower(github.repository) }}/services:latest \
             ${{ secrets.DOCKERHUB_USERNAME }}/jobintel-services:latest
           docker push ${{ secrets.DOCKERHUB_USERNAME }}/jobintel-services:latest
 
